@@ -253,6 +253,7 @@ QListWidget::item:selected, QTreeWidget::item:selected, QTableWidget::item:selec
 QHeaderView::section {{ background: transparent; color: {p.muted}; border: none; border-bottom: 1px solid {p.border};
     padding: 6px 8px; font-weight: 600; }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
+QHeaderView {{ background: transparent; border: none; }}
 QPlainTextEdit[role="log"] {{ background: {p.sidebar}; border-radius: 12px; padding: 8px; }}
 QTextBrowser {{ background: transparent; border: none; }}
 QSplitter::handle {{ background: {p.border}; }}

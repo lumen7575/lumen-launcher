@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QHeaderView, QLineEdit, QPlainTextEdit, QPushButton, QSlider,
-                               QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ... import APP_NAME, VERSION
 from ...core.errors import LauncherError
@@ -21,7 +21,8 @@ from ..async_utils import run_async
 from ..dialogs.base import confirm
 from ..icons import logo_pixmap
 from ..theme import ACCENT_NAMES, ACCENTS, THEME_NAMES, mono_font, theme
-from ..widgets.common import Card, FlowLayout, ScrollPage, Segmented, Spinner, ToggleSwitch, button, label
+from ..widgets.common import Card, ScrollPage, Segmented, Spinner, ToggleSwitch, button, label
+from ..widgets.sidebar import NavButton
 
 
 def request_restart(ctx) -> None:
@@ -32,60 +33,97 @@ def request_restart(ctx) -> None:
         ctx.window.close()
 
 
-class SettingsPage(ScrollPage):
+def nav_groups() -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """Разделы настроек в меню слева: (группа, [(ключ, иконка, название)])."""
+    return [
+        (t("Игра"), [("game", "sliders", t("Запуск игры")), ("java", "coffee", "Java"), ("mods", "package", t("Моды"))]),
+        (t("Лаунчер"), [("appearance", "monitor", t("Внешний вид")), ("downloads", "download", t("Загрузки")),
+                        ("folders", "folder", t("Папки")), ("accounts", "user", t("Вход через Microsoft")),
+                        ("updates", "update", t("Обновления")), ("about", "info", t("О программе"))]),
+    ]
+
+
+class SettingsPage(QWidget):
+    """Слева — меню разделов (всегда на месте), справа — только выбранный раздел со своей прокруткой."""
+
     def __init__(self, ctx) -> None:
         super().__init__()
+        self.setObjectName("Page")
         self.ctx = ctx
         self.services = ctx.services
         self.s = ctx.services.settings
-        self.sections: dict[str, QWidget] = {}
+        self.sections: dict[str, ScrollPage] = {}
+        root = QVBoxLayout(self)
+        root.setContentsMargins(34, 28, 0, 0)
+        root.setSpacing(20)
         head = QVBoxLayout()
         head.setSpacing(2)
         head.addWidget(label(t("Настройки"), "title"))
         head.addWidget(label(t("Изменения сохраняются сразу"), "muted"))
-        self.lay.addLayout(head)
-        nav_wrap = QWidget()
-        nav = FlowLayout(nav_wrap, spacing=8)
+        root.addLayout(head)
+
+        body = QHBoxLayout()
+        body.setSpacing(22)
+        self.nav_panel = QWidget()
+        self.nav_panel.setFixedWidth(214)
+        nav = QVBoxLayout(self.nav_panel)
+        nav.setContentsMargins(0, 0, 0, 34)
+        nav.setSpacing(2)
         self._nav_group = QButtonGroup(self)
-        self._nav_buttons: dict[str, QPushButton] = {}
-        for key, text in (("appearance", t("Вид")), ("game", t("Игра")), ("java", "Java"),
-                          ("downloads", t("Загрузки")), ("folders", t("Папки")), ("mods", t("Моды")),
-                          ("accounts", t("Аккаунты")), ("updates", t("Обновления")), ("about", t("О программе"))):
-            chip = QPushButton(text)
-            chip.setProperty("variant", "chip")
-            chip.setCheckable(True)
-            chip.setCursor(Qt.CursorShape.PointingHandCursor)
-            chip.clicked.connect(lambda _=False, k=key: self.focus_section(k))
-            self._nav_group.addButton(chip)
-            self._nav_buttons[key] = chip
-            nav.addWidget(chip)
-        self._nav_buttons["appearance"].setChecked(True)
-        self.lay.addWidget(nav_wrap)
-        self._appearance()
+        self._nav_group.setExclusive(True)
+        self._nav_buttons: dict[str, NavButton] = {}
+        for index, (caption, items) in enumerate(nav_groups()):
+            if index:
+                nav.addSpacing(16)
+            cap = label(caption.upper(), "faint")
+            cap.setContentsMargins(12, 0, 0, 4)
+            nav.addWidget(cap)
+            for key, icon_name, text in items:
+                btn = NavButton(key, icon_name, text)
+                btn.clicked.connect(lambda _=False, k=key: self.focus_section(k))
+                self._nav_group.addButton(btn)
+                self._nav_buttons[key] = btn
+                nav.addWidget(btn)
+        nav.addStretch(1)
+        body.addWidget(self.nav_panel)
+        self.stack = QStackedWidget()
+        body.addWidget(self.stack, 1)
+        root.addLayout(body, 1)
+
         self._game()
         self._java()
+        self._mods()
+        self._appearance()
         self._downloads()
         self._folders()
-        self._mods()
         self._accounts()
         self._updates()
         self._about()
-        self.lay.addStretch(1)
+        self.focus_section(nav_groups()[0][1][0][0])
 
     def _section(self, key: str, title: str, subtitle: str = "") -> Card:
+        page = ScrollPage(margins=(0, 0, 34, 34), spacing=16)
         card = Card(padding=22, spacing=12)
         card.lay.addWidget(label(title, "h2"))
         if subtitle:
             card.lay.addWidget(label(subtitle, "faint", wrap=True))
-        self.sections[key] = card
-        self.lay.addWidget(card)
+        page.lay.addWidget(card)
+        page.lay.addStretch(1)
+        self.sections[key] = page
+        self.stack.addWidget(page)
         return card
 
+    def current_section(self) -> str:
+        page = self.stack.currentWidget()
+        return next((k for k, v in self.sections.items() if v is page), "")
+
     def focus_section(self, key: str) -> None:
-        card = self.sections.get(key)
-        if card is not None:
-            self._nav_buttons[key].setChecked(True)
-            self.verticalScrollBar().setValue(max(0, card.y() - 16))
+        page = self.sections.get(key)
+        if page is None:
+            return
+        self._nav_buttons[key].setChecked(True)
+        self.stack.setCurrentWidget(page)
+        page.verticalScrollBar().setValue(0)
 
     @staticmethod
     def _form() -> QFormLayout:
@@ -154,8 +192,8 @@ class SettingsPage(ScrollPage):
 
     # ------------------------------------------------------------------ игра
     def _game(self) -> None:
-        card = self._section("game", t("Игра"), t("Значения по умолчанию для всех сборок. Каждая сборка может "
-                                                    "переопределить их в своих настройках."))
+        card = self._section("game", t("Запуск игры"), t("Значения по умолчанию для всех сборок. Каждая сборка "
+                                                           "может переопределить их в своих настройках."))
         form = self._form()
         mem_row = QHBoxLayout()
         total = total_memory_mb()
@@ -168,12 +206,15 @@ class SettingsPage(ScrollPage):
         mem_row.addWidget(self.mem, 1)
         mem_row.addWidget(self.mem_label)
         self._mem_changed(self.mem.value(), save=False)
-        form.addRow(label(t("Выделенная память"), "muted"), mem_row)
-        form.addRow("", label(t("Всего ОЗУ: {gb} ГБ. Рекомендуется 2–4 ГБ для ванильной игры и 4–8 ГБ для сборок с "
-                                "модами.", gb=round(total / 1024, 1)), "faint", wrap=True))
+        mem_col = QVBoxLayout()  # подсказка прямо под ползунком, без пустой строки формы
+        mem_col.setSpacing(2)
+        mem_col.addLayout(mem_row)
+        mem_col.addWidget(label(t("Всего ОЗУ: {gb} ГБ. Рекомендуется 2–4 ГБ для ванильной игры и 4–8 ГБ для сборок "
+                                  "с модами.", gb=round(total / 1024, 1)), "faint", wrap=True))
+        form.addRow(label(t("Выделенная память"), "muted"), mem_col)
         self.jvm = QPlainTextEdit(self.s.get("jvm_args"))
         self.jvm.setFont(mono_font(9))
-        self.jvm.setFixedHeight(70)
+        self.jvm.setFixedHeight(96)
         self.jvm.textChanged.connect(lambda: self.s.set("jvm_args", self.jvm.toPlainText().strip()))
         jvm_box = QVBoxLayout()
         jvm_box.addWidget(self.jvm)
@@ -241,10 +282,12 @@ class SettingsPage(ScrollPage):
         self.java_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.java_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.java_table.setShowGrid(False)
+        self.java_table.setWordWrap(False)  # путь без пробелов при переносе превращался в «C:...»
+        self.java_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)  # видно и начало пути, и java.exe
         self.java_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         for col in range(3):
             self.java_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
-        self.java_table.setMinimumHeight(180)
+        self._fit_java_table()
         card.lay.addWidget(self.java_table)
         row = QHBoxLayout()
         self.java_spinner = Spinner(18)
@@ -286,7 +329,10 @@ class SettingsPage(ScrollPage):
                 self.java_table.setItem(i, 0, QTableWidgetItem(f"{j.version} ({j.arch}-bit)"))
                 self.java_table.setItem(i, 1, QTableWidgetItem(j.vendor or "—"))
                 self.java_table.setItem(i, 2, QTableWidgetItem(sources.get(j.source, j.source)))
-                self.java_table.setItem(i, 3, QTableWidgetItem(j.path))
+                path_item = QTableWidgetItem(j.path)
+                path_item.setToolTip(j.path)
+                self.java_table.setItem(i, 3, path_item)
+            self._fit_java_table()
             current = self.s.get("java_path")
             self.java_default.setEnabled(False)
             self.java_default.clear()
@@ -300,6 +346,14 @@ class SettingsPage(ScrollPage):
 
         run_async(self.services.java.detect, refresh, on_done=done,
                   on_error=lambda e: (self.java_spinner.hide(), self.ctx.error(t("Поиск Java"), e)), owner=self)
+
+    def _fit_java_table(self, max_rows: int = 10) -> None:
+        """Высота таблицы — по числу найденных Java (до max_rows строк), без лишней прокрутки внутри раздела."""
+        tbl = self.java_table
+        rows = min(tbl.rowCount(), max_rows)
+        row_h = tbl.verticalHeader().defaultSectionSize()
+        height = tbl.horizontalHeader().sizeHint().height() + max(rows, 3) * row_h + 2 * tbl.frameWidth() + 2
+        tbl.setFixedHeight(height)
 
     def _add_java(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, t("Выберите файл Java"), "", java_file_filter())
@@ -352,6 +406,7 @@ class SettingsPage(ScrollPage):
                                                       "переносятся автоматически."))
         paths = self.services.paths
         form = self._form()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)  # подпись над полем: путь + кнопки шире
         for key, title, current, default in (
                 ("minecraft_dir", t("Папка игры (версии, библиотеки, ресурсы, Java)"), paths.minecraft,
                  paths.default_minecraft),
@@ -362,8 +417,9 @@ class SettingsPage(ScrollPage):
             row.addWidget(edit, 1)
             row.addWidget(button(t("Открыть"), "folder", None, lambda p=current: open_path(p)))
             row.addWidget(button(t("Изменить…"), "edit", None, lambda k=key, e=edit: self._choose_dir(k, e)))
-            row.addWidget(button(t("По умолчанию"), "rotate-ccw", "ghost",
-                                 lambda k=key, e=edit, d=default: self._reset_dir(k, e, d)))
+            reset = button("", "rotate-ccw", "ghost", lambda k=key, e=edit, d=default: self._reset_dir(k, e, d))
+            reset.setToolTip(t("По умолчанию"))
+            row.addWidget(reset)
             form.addRow(label(title, "muted"), row)
         data_row = QHBoxLayout()
         data_edit = QLineEdit(str(paths.root))
@@ -427,7 +483,7 @@ class SettingsPage(ScrollPage):
 
     # ------------------------------------------------------------------ аккаунты
     def _accounts(self) -> None:
-        card = self._section("accounts", t("Аккаунты Microsoft"), t(
+        card = self._section("accounts", t("Вход через Microsoft"), t(
             "Client ID вашего приложения Azure для входа через Microsoft. Пароли лаунчер не получает: вход "
             "выполняется на сайте Microsoft, а токены хранятся зашифрованными средствами системы."))
         form = self._form()

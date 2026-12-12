@@ -973,4 +973,6 @@ STRINGS = {
     'Найти шейдер… например, Complementary, BSL': 'Find a shader… e.g. Complementary, BSL',
     'Найти модпак… например, Fabulously Optimized, All the Mods': 'Find a modpack… e.g. Fabulously Optimized, All the Mods',
     'только тестовые': 'test builds only',
+    'Лаунчер': 'Launcher',
+    'Запуск игры': 'Game launch',
 }

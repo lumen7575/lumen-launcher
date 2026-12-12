@@ -2,7 +2,7 @@
 
 APP_NAME = "Lumen Launcher"
 APP_ID = "LumenLauncher"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 USER_AGENT = f"LumenLauncher/{VERSION} (Windows; +minecraft-launcher)"
 
 __all__ = ["APP_NAME", "APP_ID", "VERSION", "USER_AGENT"]

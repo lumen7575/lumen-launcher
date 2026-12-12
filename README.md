@@ -47,8 +47,8 @@ Python, Java и что-либо ещё ставить не нужно: Java ну
 | Windows (без установки) | `LumenLauncher-<версия>-windows.zip` | распаковать в любую папку, запустить `LumenLauncher.exe` |
 | macOS 11+ (Apple Silicon) | `LumenLauncher-<версия>-macOS-arm64.dmg` | открыть, перетащить Lumen Launcher в «Программы» |
 | macOS 11+ (Intel) | `LumenLauncher-<версия>-macOS-x86_64.dmg` | то же |
-| Ubuntu, Debian, Mint | `lumen-launcher_<версия>_amd64.deb` | `sudo apt install ./lumen-launcher_<версия>_amd64.deb` |
-| Другой Linux | `LumenLauncher-<версия>-linux-x86_64.tar.gz` | распаковать, запустить `LumenLauncher/LumenLauncher` |
+| Ubuntu 22.04+, Debian 12+, Mint 21+ | `lumen-launcher_<версия>_amd64.deb` | `sudo apt install ./lumen-launcher_<версия>_amd64.deb` |
+| Другой Linux (glibc 2.35+: Fedora 36+, Arch и т. п.) | `LumenLauncher-<версия>-linux-x86_64.tar.gz` | распаковать, запустить `LumenLauncher/LumenLauncher` |
 
 Программа не подписана платным сертификатом, поэтому при первом запуске система переспрашивает:
 в Windows SmartScreen — «Подробнее → Выполнить в любом случае»; в macOS — правый щелчок по приложению →

@@ -1,0 +1,7 @@
+PySide6-Essentials==6.12.1
+httpx==0.29.0
+minecraft-launcher-lib==8.0
+psutil==7.2.2
+Send2Trash==2.2.0
+# macOS Keychain / Linux Secret Service для ключа шифрования токенов (в Windows — DPAPI)
+keyring==25.7.0; sys_platform != "win32"

@@ -1,0 +1,6 @@
+# скрипты для macOS/Linux должны оставаться с LF даже при core.autocrlf=true
+*.sh text eol=lf
+*.yml text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.iss text eol=crlf

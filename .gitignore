@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# данные разработческой копии (запуск из исходников) — не данные игрока
+.dev-data/
+# сборка программы и релизы
+build/
+dist/
+release/
+assets/lumen.ico
+assets/lumen.icns
+assets/lumen.png

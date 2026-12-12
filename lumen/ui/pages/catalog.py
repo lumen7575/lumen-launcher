@@ -2,19 +2,24 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QDialog, QGridLayout, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from ...core.utils import format_date, human_count
 from ...i18n import t
 from ...mods.models import ProjectHit, SearchResult
 from ...profiles.models import LOADER_NAMES, Profile
 from ..async_utils import Handle, run_async
+from ..dialogs.modpack_install import ModpackInstallDialog
 from ..dialogs.project import ProjectDialog
 from ..widgets.common import (Avatar, Card, EmptyState, FlowLayout, ScrollPage, SearchField, Segmented,
                               Skeleton, Spinner, badge, button, clear_layout, fade_in, label)
 
 PAGE = 20
 TYPES = [("mod", "Моды"), ("resourcepack", "Ресурспаки"), ("shader", "Шейдеры"), ("modpack", "Модпаки")]
+PLACEHOLDERS = {"mod": "Найти мод… например, Sodium, JEI, Create",
+                "resourcepack": "Найти ресурспак… например, Faithful, Fresh Animations",
+                "shader": "Найти шейдер… например, Complementary, BSL",
+                "modpack": "Найти модпак… например, Fabulously Optimized, All the Mods"}
 SORTS = [("relevance", "По релевантности"), ("downloads", "По загрузкам"), ("follows", "По популярности"),
          ("newest", "Новые"), ("updated", "Недавно обновлённые")]
 
@@ -75,10 +80,11 @@ class ResultCard(Card):
             themed_icon(btn, "check", "accent")
             btn.setEnabled(True)
         elif modpack:
-            btn.setText(" " + t("Новая сборка"))
+            btn.setText(" " + t("Установить"))
             btn.setProperty("variant", "primary")
             themed_icon(btn, "download", "on_accent")
             btn.setEnabled(True)
+            btn.setToolTip(t("Выбрать версию Minecraft и установить как новую сборку"))
         else:
             btn.setText(" " + t("Установить"))
             btn.setProperty("variant", "primary")
@@ -125,7 +131,7 @@ class CatalogPage(ScrollPage):
         self.provider_seg.changed.connect(lambda _k: self._on_provider())
         row0.addWidget(self.provider_seg)
         filters.lay.addLayout(row0)
-        self.search = SearchField(t("Найти мод… например, Sodium, JEI, Create"))
+        self.search = SearchField(t(PLACEHOLDERS["mod"]))
         self.search.textChanged.connect(self._debounce)
         filters.lay.addWidget(self.search)
         row2 = QGridLayout()
@@ -145,13 +151,21 @@ class CatalogPage(ScrollPage):
         for key, text in SORTS:
             self.sort_combo.addItem(t(text), key)
         self.sort_combo.currentIndexChanged.connect(lambda _i: self._restart())
-        for col, (caption, widget) in enumerate(((t("Сборка"), self.profile_combo), (t("Версия"), self.version_combo),
-                                                 (t("Загрузчик"), self.loader_combo),
-                                                 (t("Сортировка"), self.sort_combo))):
-            row2.addWidget(label(caption, "faint"), 0, col)
+        self.profile_caption = label(t("Сборка"), "faint")
+        for col, (caption, widget) in enumerate(((self.profile_caption, self.profile_combo),
+                                                 (label(t("Версия"), "faint"), self.version_combo),
+                                                 (label(t("Загрузчик"), "faint"), self.loader_combo),
+                                                 (label(t("Сортировка"), "faint"), self.sort_combo))):
+            row2.addWidget(caption, 0, col)
             row2.addWidget(widget, 1, col)
-        row2.setColumnStretch(0, 2)
+        self.filter_grid = row2
+        self._set_filter_stretch(modpack=False)
         filters.lay.addLayout(row2)
+        self.modpack_hint = label(t("Модпак устанавливается как отдельная новая сборка — версию Minecraft и версию "
+                                    "модпака вы выберете при установке. Фильтры выше только помогают найти нужный."),
+                                  "faint", wrap=True)
+        self.modpack_hint.hide()
+        filters.lay.addWidget(self.modpack_hint)
         self.lay.addWidget(filters)
 
         body = QHBoxLayout()
@@ -201,7 +215,16 @@ class CatalogPage(ScrollPage):
         self._on_provider(initial=True)
 
     # ------------------------------------------------------------------ фильтры
+    def _set_filter_stretch(self, modpack: bool) -> None:
+        # у модпаков нет фильтра «Сборка» — остальные три поля делят ширину поровну, без пустого места слева
+        self.filter_grid.setColumnStretch(0, 0 if modpack else 2)
+        for col in (1, 2, 3):
+            self.filter_grid.setColumnStretch(col, 1)
+
     def target_profile(self) -> Profile | None:
+        """Сборка, куда ставятся моды/ресурспаки/шейдеры. Модпак всегда становится новой сборкой."""
+        if self.project_type == "modpack":
+            return None
         pid = self.profile_combo.currentData()
         return self.services.profiles.get(pid) if pid else None
 
@@ -273,7 +296,19 @@ class CatalogPage(ScrollPage):
             self._restart()
 
     def _on_type(self, key: str) -> None:
+        was_locked = self.target_profile() is not None
         self.project_type = key
+        modpack = key == "modpack"
+        self.profile_caption.setVisible(not modpack)
+        self.profile_combo.setVisible(not modpack)
+        self.modpack_hint.setVisible(modpack)
+        self._set_filter_stretch(modpack)
+        self.search.setPlaceholderText(t(PLACEHOLDERS.get(key, PLACEHOLDERS["mod"])))
+        if modpack and was_locked:  # версия и загрузчик были от выбранной сборки — для модпаков это не фильтр
+            for combo in (self.version_combo, self.loader_combo):
+                combo.blockSignals(True)
+                combo.setCurrentIndex(0)
+                combo.blockSignals(False)
         self._categories.clear()
         self._apply_profile_filters()
         self._load_categories()
@@ -405,13 +440,21 @@ class CatalogPage(ScrollPage):
     # ------------------------------------------------------------------ установка
     def install(self, hit: ProjectHit, card: ResultCard | None = None, version_id: str | None = None) -> None:
         if self.project_type == "modpack" or hit.project_type == "modpack":
-            self.ctx.services.install_modpack(hit.provider, hit.project_id, version_id,
+            name = None
+            if version_id is None:  # версию модпака и Minecraft выбирает игрок
+                dlg = ModpackInstallDialog(self.ctx, hit.provider, hit.project_id, hit.title, hit.icon_url,
+                                           hit.author, preferred_mc=self.version_combo.currentData() or None)
+                if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.version_id:
+                    return
+                version_id, name = dlg.version_id, dlg.profile_name
+            self.ctx.services.install_modpack(hit.provider, hit.project_id, version_id, name=name,
                                               on_success=lambda p: (self.ctx.toast(t("Модпак «{name}» установлен",
                                                                                      name=p.name), kind="success"),
                                                                     self.ctx.go("profile", p.id)),
                                               on_error=lambda op: self.ctx.error(t("Не удалось установить модпак"),
                                                                                  op.error or "", op.error_details))
-            self.ctx.toast(t("Установка модпака «{name}» началась", name=hit.title), t("Прогресс — в «Загрузках»"))
+            self.ctx.toast(t("Установка модпака «{name}» началась", name=name or hit.title),
+                           t("Прогресс — в «Загрузках»"))
             return
         profile = self.target_profile()
         if profile is None:
@@ -435,9 +478,15 @@ class CatalogPage(ScrollPage):
         hit = card.hit if card else ProjectHit(provider, project_id, project_id, project_id, "",
                                                project_type=self.project_type)
         can_install = profile is not None or self.project_type == "modpack"
+        dlg: ProjectDialog | None = None
+
+        def on_install(vid: str | None) -> None:
+            # загруженная карточка проекта знает настоящее название и иконку, даже если его нет в результатах
+            loaded = dlg.project if dlg is not None and dlg.project is not None else None
+            self.install(loaded or hit, card, vid)
+
         dlg = ProjectDialog(self.ctx, provider, project_id, profile, self.project_type,
-                            (lambda vid: self.install(hit, card, vid)) if can_install else None,
-                            installed=key in self._installed)
+                            on_install if can_install else None, installed=key in self._installed)
         dlg.exec()
 
     # ------------------------------------------------------------------ навигация извне

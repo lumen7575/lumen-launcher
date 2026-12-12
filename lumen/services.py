@@ -168,8 +168,8 @@ class Services:
 
     def install_modpack(self, provider_name: str, project_id: str, version_id: str | None = None,
                         on_success: Callable[[Any], None] | None = None,
-                        on_error: Callable[[Operation], None] | None = None) -> Operation:
-        """Установить модпак из каталога как новую сборку."""
+                        on_error: Callable[[Operation], None] | None = None, name: str | None = None) -> Operation:
+        """Установить модпак из каталога как новую сборку (version_id — конкретная версия модпака, иначе лучшая)."""
         provider = self.mods.provider(provider_name)
 
         def job(ctx: OperationContext) -> Profile:
@@ -190,7 +190,11 @@ class Services:
             ctx.download([FileSpec(file.url, target, sha1=file.sha1, sha512=file.sha512, size=file.size,
                                    label=file.filename)], t("Модпак {name}", name=project.title))
             try:
-                profile = self.transfer.import_archive(target, ctx, name=project.title, source={
+                from .mods.modpacks import suggest_name
+
+                title = (name or "").strip() or suggest_name(project.title, (version.game_versions or [""])[0],
+                                                             [p.name for p in self.profiles.list()])
+                profile = self.transfer.import_archive(target, ctx, name=title, source={
                     "provider": provider_name, "project_id": project_id, "version_id": version.id})
                 if project.icon_url:
                     try:
@@ -205,7 +209,8 @@ class Services:
 
                 shutil.rmtree(work, ignore_errors=True)
 
-        return self.tasks.submit(t("Установка модпака"), job, kind="modpack", on_success=on_success,
+        return self.tasks.submit(t("Установка модпака «{name}»", name=name) if name else t("Установка модпака"), job,
+                                 kind="modpack", on_success=on_success,
                                  on_error=on_error)
 
     def shutdown(self) -> None:

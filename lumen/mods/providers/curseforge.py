@@ -28,6 +28,7 @@ LOADER_NAMES = {"forge", "fabric", "quilt", "neoforge"}
 RELEASE_TYPES = {1: "release", 2: "beta", 3: "alpha"}
 RELATIONS = {1: "embedded", 2: "optional", 3: "required", 4: "optional", 5: "incompatible", 6: "embedded"}
 _SORT = {"relevance": 2, "downloads": 6, "follows": 12, "newest": 11, "updated": 3}
+_MAX_FILE_PAGES = 10  # не больше 500 файлов проекта
 _VERSION_RE = re.compile(r"^\d+(\.\d+)+(-.+)?$|^\d+w\d+[a-z]$")
 
 
@@ -175,8 +176,14 @@ class CurseForgeProvider(ModProvider):
             p = dict(params)
             if loader_type:
                 p["modLoaderType"] = loader_type
-            data = self._get(f"/mods/{project_id}/files", p, ttl=120)
-            versions.extend(self._version(f) for f in data.get("data", []) if f.get("isAvailable", True))
+            for _page in range(_MAX_FILE_PAGES):  # у крупных модпаков сотни файлов — по 50 за запрос
+                data = self._get(f"/mods/{project_id}/files", p, ttl=120)
+                files = data.get("data", [])
+                versions.extend(self._version(f) for f in files if f.get("isAvailable", True))
+                total = int((data.get("pagination") or {}).get("totalCount", 0))
+                p["index"] += len(files)
+                if len(files) < p["pageSize"] or p["index"] >= total:
+                    break
         unique = {v.id: v for v in versions}
         return sorted(unique.values(), key=lambda v: v.date_published, reverse=True)
 

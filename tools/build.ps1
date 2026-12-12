@@ -9,7 +9,10 @@
 #   release\LumenLauncher-<version>-windows.zip   - portable archive (also used by the auto-updater)
 #   release\latest.json                           - update manifest (fill in "url" after uploading the zip)
 # (ASCII only: Windows PowerShell 5.1 reads BOM-less scripts in the ANSI code page.)
-param([string]$InstallDir = "", [switch]$NoInstaller)
+# -DownloadBase: where the release files will be served (e.g. https://github.com/<user>/<repo>/releases/download/v1.2.0)
+# -ReleasePage:  page macOS/Linux users are sent to for a new version (e.g. .../releases/latest)
+param([string]$InstallDir = "", [switch]$NoInstaller,
+      [string]$DownloadBase = "https://YOUR-SITE", [string]$ReleasePage = "https://YOUR-SITE/")
 
 function Find-Iscc {
     $candidates = @(
@@ -81,10 +84,10 @@ Compress-Archive -Path (Join-Path $app "*") -DestinationPath $zip -CompressionLe
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 $size = (Get-Item $zip).Length
 # "url" + "sha256": archive for in-place update on Windows; "downloads": pages/installers that macOS and Linux
-# users are sent to (their launcher cannot replace itself). Replace YOUR-SITE after uploading the files.
-$downloads = [ordered]@{ windows = "https://YOUR-SITE/LumenLauncher-$version-Setup.exe";
-                         macos = "https://YOUR-SITE/"; linux = "https://YOUR-SITE/" }
-[ordered]@{ version = $version; url = "https://YOUR-SITE/LumenLauncher-$version-windows.zip"; sha256 = $hash;
+# users are sent to (their launcher cannot replace itself). Without -DownloadBase replace YOUR-SITE by hand.
+$base = $DownloadBase.TrimEnd("/")
+$downloads = [ordered]@{ windows = "$base/LumenLauncher-$version-Setup.exe"; macos = $ReleasePage; linux = $ReleasePage }
+[ordered]@{ version = $version; url = "$base/LumenLauncher-$version-windows.zip"; sha256 = $hash;
             size = $size; notes = ""; downloads = $downloads } |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $release "latest.json") -Encoding utf8
 Write-Host "Release: $zip ($([int]($size / 1MB)) MB)"

@@ -182,6 +182,12 @@ OptiFine сам. Для Forge скачайте OptiFine с optifine.net и до�
 
 ## Автообновление
 
+Официальные сборки обновляются через релизы GitHub: в `distribution.json` указан адрес
+`https://github.com/lumen7575/lumen-launcher/releases/latest/download/latest.json`, а сборка по тегу
+`v<версия>` сама кладёт в релиз `latest.json` с правильными ссылками. Чтобы выпустить новую версию, поднимите
+`VERSION` в `lumen/__init__.py`, отправьте тег (`git tag v1.3.0 && git push origin v1.3.0`) и опубликуйте
+черновик релиза, который создаст GitHub Actions.
+
 Укажите адрес JSON-манифеста вашего канала релизов в `distribution.json` (для всех игроков) или
 в «Настройки → Обновления». `tools\build.ps1` создаёт такой манифест сам (`release\latest.json`):
 

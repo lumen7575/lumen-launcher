@@ -186,8 +186,8 @@ def test_removal_keeps_shared_dependencies(env):
     mods = {m.file_name: m for m in manager.installed(profile)}
     db.execute("UPDATE mods SET reason='dependency' WHERE file_name IN ('b.jar','s.jar')")
     (profiles.game_dir(profile) / "config").mkdir(exist_ok=True)
-    (profiles.game_dir(profile) / "config" / "amod.json").write_text("{}")
-    (profiles.game_dir(profile) / "config" / "unrelated.toml").write_text("")
+    (profiles.game_dir(profile) / "config" / "amod.json").write_text("{}", encoding="utf-8")
+    (profiles.game_dir(profile) / "config" / "unrelated.toml").write_text("", encoding="utf-8")
     mods = {m.file_name: m for m in manager.installed(profile)}
     plan = manager.plan_removal(profile, [mods["a.jar"].id])
     assert [m.file_name for m in plan.orphans] == ["b.jar"]

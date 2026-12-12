@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import threading
 import zipfile
 from pathlib import Path
@@ -53,11 +54,11 @@ def test_profile_crud_copy_delete(env):
     assert profiles.game_dir(p).joinpath("mods").is_dir()
     p2 = profiles.create("Моя сборка", "1.21.1")  # то же имя — другая папка
     assert p2.folder != p.folder
-    (profiles.game_dir(p) / "options.txt").write_text("fov:90")
+    (profiles.game_dir(p) / "options.txt").write_text("fov:90", encoding="utf-8")
     (profiles.game_dir(p) / "logs").mkdir()
-    (profiles.game_dir(p) / "logs" / "latest.log").write_text("x")
+    (profiles.game_dir(p) / "logs" / "latest.log").write_text("x", encoding="utf-8")
     copy = profiles.copy(p.id, "Копия")
-    assert (profiles.game_dir(copy) / "options.txt").read_text() == "fov:90"
+    assert (profiles.game_dir(copy) / "options.txt").read_text(encoding="utf-8") == "fov:90"
     assert not (profiles.game_dir(copy) / "logs").exists()
     profiles.rename(copy.id, "Новое имя")
     assert profiles.get(copy.id).name == "Новое имя"
@@ -76,7 +77,7 @@ def test_export_import_zip_roundtrip(env, tmp_path):
     paths, db, settings, profiles, mods, transfer, tasks = env
     p = profiles.create("Экспорт", "1.20.1", "forge", "47.2.0")
     game = profiles.game_dir(p)
-    (game / "config" / "a.toml").write_text("x=1")
+    (game / "config" / "a.toml").write_text("x=1", encoding="utf-8")
     (game / "saves" / "World" / "level.dat").parent.mkdir(parents=True)
     (game / "saves" / "World" / "level.dat").write_bytes(b"\x00\x01")
     buf = io.BytesIO()
@@ -90,7 +91,7 @@ def test_export_import_zip_roundtrip(env, tmp_path):
     assert (info.kind, info.mc_version, info.loader, info.loader_version) == ("lumen", "1.20.1", "forge", "47.2.0")
     imported = run(tasks, lambda c: transfer.import_archive(dest, c, name="Импорт"))
     g2 = profiles.game_dir(imported)
-    assert (g2 / "config" / "a.toml").read_text() == "x=1"
+    assert (g2 / "config" / "a.toml").read_text(encoding="utf-8") == "x=1"
     assert (g2 / "saves" / "World" / "level.dat").exists()
     assert [m.title for m in mods.installed(imported)] == ["JEI"]
 
@@ -128,19 +129,19 @@ def test_mrpack_import_rejects_untrusted_hosts_and_cleans_up(env, tmp_path):
     profile = run(tasks, lambda c: transfer.import_archive(pack3, c))
     assert (profile.loader, profile.loader_version) == ("neoforge", "21.1.77")
     assert (profiles.game_dir(profile) / "config" / "ok.json").exists()
-    assert (profiles.game_dir(profile) / "options.txt").read_text() == "lang:ru_ru"
+    assert (profiles.game_dir(profile) / "options.txt").read_text(encoding="utf-8") == "lang:ru_ru"
 
 
 def test_backup_and_restore(env):
     paths, db, settings, profiles, mods, transfer, tasks = env
     p = profiles.create("Бэкап", "1.21.1")
     game = profiles.game_dir(p)
-    (game / "options.txt").write_text("v1")
+    (game / "options.txt").write_text("v1", encoding="utf-8")
     backup = run(tasks, lambda c: transfer.backup(p, c, note="тест"))
-    (game / "options.txt").write_text("v2")
-    (game / "new.txt").write_text("лишний")
+    (game / "options.txt").write_text("v2", encoding="utf-8")
+    (game / "new.txt").write_text("лишний", encoding="utf-8")
     run(tasks, lambda c: transfer.restore_backup(p, backup, c))
-    assert (game / "options.txt").read_text() == "v1"
+    assert (game / "options.txt").read_text(encoding="utf-8") == "v1"
     assert not (game / "new.txt").exists()
     backups = transfer.list_backups(p)
     assert len(backups) == 2 and any(b.note == "тест" for b in backups)  # + автокопия перед восстановлением
@@ -384,11 +385,15 @@ def test_installer_collect_verify_and_natives(tmp_path):
         ],
     }
     (paths.versions / vid).mkdir(parents=True)
-    (paths.versions / vid / f"{vid}.json").write_text(json.dumps(data))
+    (paths.versions / vid / f"{vid}.json").write_text(json.dumps(data), encoding="utf-8")
     specs = inst.collect_files(inst.merged_json(vid))
     names = {Path(s.dest).name for s in specs}
-    assert "win-1.jar" in names and "mac-1.jar" not in names  # правила ОС
-    assert "lwjgl-platform-2.9.4-natives-windows.jar" in names
+    if sys.platform.startswith("win"):  # правила ОС
+        assert "win-1.jar" in names and "mac-1.jar" not in names
+        assert "lwjgl-platform-2.9.4-natives-windows.jar" in names
+    else:
+        assert "win-1.jar" not in names and ("mac-1.jar" in names) == (sys.platform == "darwin")
+        pytest.skip("дальше проверяются natives Windows")
     assert any(s.urls[0].startswith("https://maven.fabricmc.net/net/fabricmc/sponge-mixin/") for s in specs)
     assert inst.verify(vid)  # файлов ещё нет — есть проблемы
     native = paths.libraries / "org/lwjgl/lwjgl/lwjgl-platform/2.9.4/lwjgl-platform-2.9.4-natives-windows.jar"
@@ -410,11 +415,11 @@ def test_loader_version_reuses_parent_client(tmp_path):
     (paths.versions / parent / f"{parent}.jar").write_bytes(data)
     (paths.versions / parent / f"{parent}.json").write_text(json.dumps({
         "id": parent, "type": "release", "mainClass": "net.minecraft.client.main.Main", "libraries": [],
-        "downloads": {"client": {"url": "https://x/c.jar", "sha1": hashlib.sha1(data).hexdigest(), "size": len(data)}}}))
+        "downloads": {"client": {"url": "https://x/c.jar", "sha1": hashlib.sha1(data).hexdigest(), "size": len(data)}}}), encoding="utf-8")
     (paths.versions / child).mkdir()
     (paths.versions / child / f"{child}.json").write_text(json.dumps({
         "id": child, "inheritsFrom": parent, "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
-        "libraries": []}))
+        "libraries": []}), encoding="utf-8")
     merged = inst.merged_json(child)
     inst._reuse_parent_client(merged, parent)
     copied = paths.versions / child / f"{child}.jar"

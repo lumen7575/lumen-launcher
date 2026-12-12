@@ -59,9 +59,9 @@ def test_wheel_scrolls_page_instead_of_changing_values(app):
     assert combo.currentIndex() == 0
     assert spin.value() == 50
     assert slider.value() == 50
-    # колесо не забирает фокус у страницы
-    assert combo.focusPolicy() == Qt.FocusPolicy.StrongFocus
-    assert spin.focusPolicy() == Qt.FocusPolicy.StrongFocus
+    # колесо не забирает фокус у страницы (в macOS у списков по умолчанию и так TabFocus)
+    assert combo.focusPolicy() != Qt.FocusPolicy.WheelFocus
+    assert spin.focusPolicy() != Qt.FocusPolicy.WheelFocus
 
     # сама полоса прокрутки колесом работает как раньше
     before = bar.value()

@@ -53,7 +53,7 @@ def test_java_helpers(tmp_path, monkeypatch):
     home = tmp_path / "jdk"
     (home / "Contents" / "Home" / "bin").mkdir(parents=True)
     exe = home / "Contents" / "Home" / "bin" / manager.JAVA_EXE
-    exe.write_text("")
+    exe.write_text("", encoding="utf-8")
     assert manager.java_in_home(home) == exe  # macOS: <jdk>/Contents/Home/bin/java
     monkeypatch.setattr(manager, "platform_key", lambda: "mac-os-arm64")
     assert manager.runtime_platforms() == ["mac-os-arm64", "mac-os"]  # Java 8 через Rosetta
@@ -73,7 +73,7 @@ def test_runtime_permissions_and_links(tmp_path):
     base = tmp_path / "rt"
     (base / "bin").mkdir(parents=True)
     java = base / "bin" / "java"
-    java.write_text("#!/bin/sh\n")
+    java.write_text("#!/bin/sh\n", encoding="utf-8")
     java.chmod(0o644)
     apply_runtime_permissions(base, [java], [(base / "link", "bin/java"), (base / "evil", "../../outside")])
     assert os.access(java, os.X_OK)
@@ -166,8 +166,8 @@ def test_legacy_home_points_old_versions_to_profile_folder(tmp_path):
     env, args = prepare_legacy_home(homes, game, platform="win32")
     home = Path(env["APPDATA"])
     assert home.parent == homes and args == []
-    (home / ".minecraft" / "options.txt").write_text("music:0")  # игра пишет «в .minecraft»…
-    assert (game / "options.txt").read_text() == "music:0"  # …а файл оказывается в папке сборки
+    (home / ".minecraft" / "options.txt").write_text("music:0", encoding="utf-8")  # игра пишет «в .minecraft»…
+    assert (game / "options.txt").read_text(encoding="utf-8") == "music:0"  # …а файл оказывается в папке сборки
     assert prepare_legacy_home(homes, game, platform="win32")[0] == env  # повторный запуск — та же ссылка
 
     other = tmp_path / "instances" / "Other"

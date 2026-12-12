@@ -14,7 +14,7 @@ from ..core.utils import CREATE_NO_WINDOW
 
 log = logging.getLogger(__name__)
 
-_FALLBACK_ENCODING = locale.getpreferredencoding(False) or "cp1251"
+_FALLBACK_ENCODING = locale.getencoding() or "cp1251"  # кодировка системы (cp1251, cp1252…), не зависит от UTF-8 Mode
 
 
 def _decode(raw: bytes) -> str:

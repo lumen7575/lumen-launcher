@@ -131,9 +131,12 @@ def test_data_root_modes(tmp_path, monkeypatch):
     # запуск из исходников — отдельная папка разработки, не данные игрока
     assert paths.data_mode() == "dev"
     assert paths.default_data_root() == tmp_path / ".dev-data"
-    # установленная программа — %APPDATA%\LumenLauncher
+    # установленная программа — папка данных пользователя (%APPDATA%\LumenLauncher, ~/Library/…, ~/.local/share/…)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     monkeypatch.setattr(paths.sys, "frozen", True, raising=False)
-    assert paths.default_data_root() == tmp_path / "roaming" / "LumenLauncher"
+    assert paths.default_data_root() == paths.user_data_root()
+    if paths.sys.platform.startswith("win"):
+        assert paths.default_data_root() == tmp_path / "roaming" / "LumenLauncher"
     # портативный режим
     (tmp_path / "portable.txt").write_text("", encoding="utf-8")
     assert paths.default_data_root() == tmp_path / "data"

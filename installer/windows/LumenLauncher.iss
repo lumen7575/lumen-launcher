@@ -15,11 +15,18 @@
 #ifndef OutputDir
   #define OutputDir "..\..\release"
 #endif
-#define AppName "Lumen Launcher"
+; AppId и AppName можно переопределить для тестовой сборки (/DAppId=... /DAppName=...), чтобы она не
+; пересекалась с установленным лаунчером
+#ifndef AppId
+  #define AppId "{{7E3C1F52-9B1E-4C0A-9F5D-3A2B8C6D1E47}"
+#endif
+#ifndef AppName
+  #define AppName "Lumen Launcher"
+#endif
 #define AppExe "LumenLauncher.exe"
 
 [Setup]
-AppId={{7E3C1F52-9B1E-4C0A-9F5D-3A2B8C6D1E47}
+AppId={#AppId}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}

@@ -56,6 +56,13 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self.setAcceptDrops(True)
 
+        from .update_flow import UpdateFlow
+
+        # обновление лаунчера: одно состояние для уведомления, значка на «Настройках» и раздела «Обновления»
+        self.ctx.updates = UpdateFlow(self.ctx)
+        self.ctx.updates.changed.connect(
+            lambda: self.sidebar.set_badge("settings", "↑" if self.ctx.updates.has_update else ""))
+
         from .pages.accounts import AccountsPage
         from .pages.catalog import CatalogPage
         from .pages.downloads import DownloadsPage

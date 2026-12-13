@@ -11,8 +11,10 @@
 # (ASCII only: Windows PowerShell 5.1 reads BOM-less scripts in the ANSI code page.)
 # -DownloadBase: where the release files will be served (e.g. https://github.com/<user>/<repo>/releases/download/v1.2.0)
 # -ReleasePage:  page macOS/Linux users are sent to for a new version (e.g. .../releases/latest)
+# -InnoDefine:   extra Inno Setup defines, e.g. -InnoDefine 'AppName=Lumen Test','AppId={{...}' for a test build
 param([string]$InstallDir = "", [switch]$NoInstaller,
-      [string]$DownloadBase = "https://YOUR-SITE", [string]$ReleasePage = "https://YOUR-SITE/")
+      [string]$DownloadBase = "https://YOUR-SITE", [string]$ReleasePage = "https://YOUR-SITE/",
+      [string[]]$InnoDefine = @())
 
 function Find-Iscc {
     $candidates = @(
@@ -97,13 +99,18 @@ if (-not $NoInstaller) {
     if (-not $iscc) {
         Write-Warning "Inno Setup 6 not found - installer skipped (winget install JRSoftware.InnoSetup)"
     } else {
-        & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$app" "/DOutputDir=$release" `
+        $defines = @($InnoDefine | Where-Object { $_ } | ForEach-Object { "/D$_" })
+        & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$app" "/DOutputDir=$release" @defines `
             (Join-Path $root "installer\windows\LumenLauncher.iss")
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
         $setup = Join-Path $release "LumenLauncher-$version-Setup.exe"
         Write-Host "Installer: $setup ($([int]((Get-Item $setup).Length / 1MB)) MB)"
     }
 }
+# "files" in latest.json: url + SHA-256 + size of every installer of this version (the launcher updates itself
+# with them); on GitHub the release job runs this again when the macOS and Linux files are there too
+& $py (Join-Path $root "tools\finalize_manifest.py") $release --base $base
+if ($LASTEXITCODE -ne 0) { throw "finalize_manifest failed" }
 
 if ($InstallDir) {
     & (Join-Path $PSScriptRoot "install.ps1") -InstallDir $InstallDir

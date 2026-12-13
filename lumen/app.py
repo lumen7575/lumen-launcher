@@ -72,6 +72,36 @@ def _splash():
     return splash
 
 
+def _update_from_command_line() -> int:
+    """LumenLauncher.exe --update — то же, что кнопка «Обновить»: проверить, скачать, поставить и перезапустить.
+
+    Коды выхода: 0 — обновление скачано и ставится (или версия уже последняя), 1 — ошибка, 2 — эта копия
+    обновляется только установщиком вручную (macOS/Linux, запуск из исходников).
+    """
+    from .services import Services
+
+    services = Services()
+    try:
+        info = services.updater.check()
+        if info is None:
+            log.info("--update: установлена последняя версия %s", VERSION)
+            return 0
+        if not info.in_app:
+            log.info("--update: версия %s ставится вручную: %s", info.version, info.download_page or info.mode)
+            return 2
+        op = services.tasks.submit(f"update {info.version}", lambda ctx: services.updater.download(info, ctx),
+                                   kind="update", silent=True)
+        package = op.wait()
+        services.updater.apply_on_exit(info, package)
+        log.info("--update: %s скачано, установка начнётся после выхода", info.version)
+        return 0
+    except Exception:
+        log.exception("--update: не удалось обновить лаунчер")
+        return 1
+    finally:
+        services.shutdown()
+
+
 def run(argv: list[str] | None = None) -> int:
     argv = argv if argv is not None else sys.argv
     if os.name == "nt":
@@ -103,10 +133,16 @@ def run(argv: list[str] | None = None) -> int:
     probe = QLocalSocket()
     probe.connectToServer(server_name)
     if probe.waitForConnected(300):  # лаунчер уже запущен — просим его показать окно
+        if "--update" in argv:
+            log.warning("--update: лаунчер уже запущен — обновление из него самого («Настройки → Обновления»)")
+            return 3
         probe.write(b"show")
         probe.flush()
         probe.waitForBytesWritten(500)
         return 0
+
+    if "--update" in argv:
+        return _update_from_command_line()
 
     splash = _splash()
     from .services import Services
@@ -119,7 +155,6 @@ def run(argv: list[str] | None = None) -> int:
         QMessageBox.critical(None, APP_NAME, f"Не удалось запустить лаунчер:\n{exc}")
         return 1
 
-    from .i18n import t
     from .ui.async_utils import init_async
     from .ui.images import init_images
     from .ui.main_window import MainWindow
@@ -153,15 +188,9 @@ def run(argv: list[str] | None = None) -> int:
 
     server.newConnection.connect(activate)
 
+    window.ctx.updates.report_previous()  # «Лаунчер обновлён до …» после установки обновления
     if services.settings.get("check_updates_on_start") and services.updater.configured:
-        from .ui.async_utils import run_async
-
-        def found(info) -> None:
-            if info is not None:
-                window.ctx.toast(t("Доступно обновление {version}", version=info.version), info.notes[:200], "info",
-                                 15000, (t("Настройки"), lambda: window.navigate("settings", "updates")))
-
-        run_async(services.updater.check, on_done=found, on_error=lambda e: log.info("Проверка обновлений: %s", e))
+        window.ctx.updates.check(manual=False)  # новая версия — уведомление с кнопкой «Обновить»
 
     code = app.exec()
     server.close()

@@ -127,6 +127,7 @@ QFrame#Sidebar {{ background: {p.sidebar}; border: none; border-right: 1px solid
 QFrame[card="true"] {{ background: {p.surface}; border: 1px solid {p.border}; border-radius: 14px; }}
 QFrame[card="true"][hoverable="true"]:hover {{ background: {p.surface_hover}; border-color: {p.border_strong}; }}
 QFrame[card="flat"] {{ background: {p.surface_alt}; border: none; border-radius: 12px; }}
+QFrame[card="accent"] {{ background: {sel}; border: 1px solid {p.accent}; border-radius: 12px; }}
 QFrame[role="separator"] {{ background: {p.border}; border: none; max-height: 1px; min-height: 1px; }}
 QLabel {{ background: transparent; }}
 QLabel[role="title"] {{ font-size: 21pt; font-weight: 650; }}

@@ -28,6 +28,7 @@ class UiContext:
         self.bridge = bridge
         self.window = window
         self.toasts = toasts
+        self.updates = None  # UpdateFlow — обновление лаунчера; создаёт главное окно
 
     # ------------------------------------------------------------------ общее
     def toast(self, title: str, text: str = "", kind: str = "info", timeout: int = 5000, action=None) -> None:

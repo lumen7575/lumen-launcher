@@ -11,8 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
 
 from ... import APP_NAME, VERSION
 from ...core.errors import LauncherError
-from ...core.tasks import OperationContext
-from ...core.utils import human_size, open_path, open_url, total_memory_mb
+from ...core.utils import human_size, open_path, total_memory_mb
 from ...i18n import LANGUAGES, t
 from ...java.manager import COMPONENT_MAJOR, java_file_filter
 from ...settings.settings import DEFAULT_JVM_ARGS
@@ -499,61 +498,94 @@ class SettingsPage(QWidget):
     # ------------------------------------------------------------------ обновления
     def _updates(self) -> None:
         card = self._section("updates", t("Обновления лаунчера"), t(
-            "Лаунчер проверяет JSON-манифест обновлений (версия, ссылка на архив, SHA-256). Укажите адрес манифеста "
-            "вашего канала релизов."))
+            "Новая версия скачивается и ставится прямо из лаунчера. Сборки, миры, аккаунты и настройки "
+            "сохраняются."))
+        self.updates = self.ctx.updates
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        head.addWidget(label(t("Установлена версия {v}", v=VERSION), "h3"))
+        head.addStretch(1)
+        self.update_spinner = Spinner(16)
+        self.update_spinner.hide()
+        head.addWidget(self.update_spinner)
+        self.update_status = label("", "muted")
+        head.addWidget(self.update_status)
+        self.check_btn = button(t("Проверить сейчас"), "refresh", None, lambda: self.updates.check(manual=True))
+        head.addWidget(self.check_btn)
+        card.lay.addLayout(head)
+
+        # блок новой версии: что нового и кнопка, которая сама скачивает и ставит обновление
+        self.update_box = Card(padding=16, spacing=8)
+        self.update_box.setProperty("card", "accent")
+        self.update_title = label("", "h3")
+        self.update_box.lay.addWidget(self.update_title)
+        self.update_notes = label("", None, wrap=True, selectable=True)
+        self.update_box.lay.addWidget(self.update_notes)
+        self.update_hint = label("", "faint", wrap=True)
+        self.update_box.lay.addWidget(self.update_hint)
+        row = QHBoxLayout()
+        self.update_btn = button(t("Скачать и установить"), "download", "primary", lambda: self.updates.start())
+        row.addWidget(self.update_btn)
+        row.addStretch(1)
+        self.update_box.lay.addLayout(row)
+        card.lay.addWidget(self.update_box)
+
         form = self._form()
-        self.update_url = QLineEdit(self.s.get("update_manifest_url"))
-        self.update_url.setPlaceholderText("https://example.com/lumen/latest.json")
-        self.update_url.editingFinished.connect(lambda: self.s.set("update_manifest_url",
-                                                                   self.update_url.text().strip()))
-        form.addRow(label(t("Адрес манифеста"), "muted"), self.update_url)
         self.auto_update = ToggleSwitch(bool(self.s.get("check_updates_on_start")))
         self.auto_update.toggled.connect(lambda v: self.s.set("check_updates_on_start", v))
         form.addRow(label(t("Проверять при запуске"), "muted"), self.auto_update)
+        self.update_url = QLineEdit(self.s.get("update_manifest_url"))
+        self.update_url.setPlaceholderText("https://example.com/lumen/latest.json")
+        self.update_url.editingFinished.connect(self._save_update_url)
+        form.addRow(label(t("Канал обновлений"), "muted"), self.update_url)
         card.lay.addLayout(form)
-        row = QHBoxLayout()
-        row.addWidget(button(t("Проверить сейчас"), "refresh", None, self._check_updates))
-        self.update_status = label("", "muted")
-        row.addWidget(self.update_status, 1)
-        card.lay.addLayout(row)
+        self.updates.changed.connect(self._refresh_updates)
+        self._refresh_updates()
 
-    def _check_updates(self) -> None:
-        self.s.set("update_manifest_url", self.update_url.text().strip())
-        updater = self.services.updater
-        if not updater.configured:
-            self.update_status.setText(t("Сначала укажите адрес манифеста"))
+    def _save_update_url(self) -> None:
+        url = self.update_url.text().strip()
+        if url != (self.s.get("update_manifest_url") or ""):
+            self.s.set("update_manifest_url", url)
+
+    def _refresh_updates(self) -> None:
+        flow = self.updates
+        info = flow.info
+        busy = flow.state in ("checking", "downloading")
+        self.update_spinner.setVisible(busy)
+        self.check_btn.setEnabled(flow.state not in ("checking", "downloading", "ready"))
+        self.update_status.setText({
+            "idle": "",
+            "checking": t("Проверка…"),
+            "latest": t("Это последняя версия"),
+            "available": t("Есть новая версия"),
+            "downloading": t("Скачивание…"),
+            "ready": t("Обновление скачано"),
+            "error": t("Ошибка: {e}", e=flow.error),
+        }.get(flow.state, ""))
+        self.update_status.setProperty("role", "error" if flow.state == "error" else "muted")
+        self.update_status.style().unpolish(self.update_status)
+        self.update_status.style().polish(self.update_status)
+        show = flow.has_update and info is not None
+        self.update_box.setVisible(show)
+        if self._nav_buttons.get("updates") is not None:
+            self._nav_buttons["updates"].set_badge("↑" if show else "")
+        if not show:
             return
-        self.update_status.setText(t("Проверка…"))
-
-        def done(info) -> None:
-            if info is None:
-                self.update_status.setText(t("Установлена последняя версия ({v})", v=VERSION))
-                return
-            self.update_status.setText(t("Доступна версия {v}", v=info.version))
-            if not updater.can_install_in_place(info):
-                if not info.download_page:
-                    self.update_status.setText(t("Доступна версия {v}, но файла для вашей системы в манифесте нет",
-                                                 v=info.version))
-                elif confirm(self.window(), t("Доступна версия {v}", v=info.version),
-                             (info.notes + "\n\n" if info.notes else "") +
-                             t("Скачайте установщик новой версии и запустите его — сборки и аккаунты сохранятся."),
-                             t("Открыть страницу загрузки")):
-                    open_url(info.download_page)
-                return
-            if confirm(self.window(), t("Обновить до {v}?", v=info.version), info.notes or t("Новая версия лаунчера"),
-                       t("Скачать и установить")):
-                def job(c: OperationContext):
-                    return updater.download(info, c)
-
-                def ready(archive) -> None:
-                    updater.apply_on_exit(archive)
-                    self.ctx.toast(t("Обновление скачано"), t("Лаунчер перезапустится для установки"), "success")
-                    self.ctx.window.close()
-
-                self.ctx.run(t("Обновление лаунчера"), job, kind="update", on_success=ready)
-
-        run_async(updater.check, on_done=done,
-                  on_error=lambda e: self.update_status.setText(t("Ошибка: {e}", e=str(e))), owner=self)
+        self.update_title.setText(t("Доступна версия {v}", v=info.version))
+        self.update_notes.setText(info.notes or t("Новая версия лаунчера"))
+        if flow.state == "ready":
+            hint = t("Обновление установится, как только лаунчер закроется, и он откроется снова.")
+        elif info.in_app:
+            hint = t("Лаунчер скачает обновление, закроется, установит его и откроется снова.")
+        elif info.mode == "file":
+            hint = t("Установщик скачается в папку «Загрузки» и откроется.")
+        else:
+            hint = t("Для вашей системы обновление скачивается со страницы релиза.")
+        if info.size and flow.state != "ready":
+            hint += " " + t("Размер: {size}.", size=human_size(info.size))
+        self.update_hint.setText(hint)
+        self.update_btn.setText(" " + flow.action_text())
+        self.update_btn.setEnabled(flow.state != "downloading")
 
     # ------------------------------------------------------------------ о программе
     def _about(self) -> None:

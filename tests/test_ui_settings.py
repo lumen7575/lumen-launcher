@@ -20,6 +20,9 @@ def page(tmp_path, monkeypatch):
     monkeypatch.setattr(settings_mod, "run_async", lambda *a, **k: None)
     services = Services(tmp_path)
     ctx = SimpleNamespace(services=services, window=None, toast=lambda *a, **k: None)
+    from lumen.ui.update_flow import UpdateFlow
+
+    ctx.updates = UpdateFlow(ctx)
     widget = settings_mod.SettingsPage(ctx)
     yield widget
     widget.deleteLater()

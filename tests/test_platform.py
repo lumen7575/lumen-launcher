@@ -108,21 +108,35 @@ MANIFEST = {"version": "99.0.0", "url": "https://example.org/LumenLauncher-99.0.
 def test_update_check_per_platform(monkeypatch, tmp_path):
     from lumen.updater import updater as mod
 
+    f = {"sha256": "b" * 64, "size": 10}
+    manifest = dict(MANIFEST, files={"windows-setup": dict(f, url="https://example.org/Setup.exe"),
+                                     "macos-arm64": dict(f, url="https://example.org/arm.dmg"),
+                                     "linux-tar": dict(f, url="https://example.org/app.tar.gz")})
+    monkeypatch.setattr(mod, "is_frozen", lambda: True)
+    monkeypatch.setattr(mod, "app_dir", lambda: tmp_path)
+
     monkeypatch.setattr(mod, "platform_name", lambda: "macos")
-    info = _updater(MANIFEST).check()
-    assert info.version == "99.0.0" and info.url == "" and info.download_page.endswith(".dmg")
-    assert not _updater(MANIFEST).can_install_in_place(info)  # macOS: только через новый установщик
+    monkeypatch.setattr(mod, "machine", lambda: "arm64")
+    info = _updater(manifest).check()
+    assert info.mode == "file" and info.file.name == "arm.dmg" and not info.in_app
 
     monkeypatch.setattr(mod, "platform_name", lambda: "windows")
-    monkeypatch.setattr(mod, "app_dir", lambda: tmp_path)
-    info = _updater(MANIFEST).check()
-    assert info.url.endswith("windows.zip") and info.download_page.endswith("Setup.exe")
-    assert _updater(MANIFEST).can_install_in_place(info)
+    info = _updater(MANIFEST).check()  # старый манифест: только zip → портативное обновление
+    assert info.mode == "zip" and info.url.endswith("windows.zip") and info.in_app
+    (tmp_path / "unins000.exe").write_bytes(b"")
+    info = _updater(manifest).check()  # копия из установщика → новый Setup.exe
+    assert info.mode == "setup" and info.file.name == "Setup.exe"
 
     monkeypatch.setattr(mod, "platform_name", lambda: "linux")
-    old_style = {k: v for k, v in MANIFEST.items() if k != "downloads"}  # манифест без раздела downloads
-    info = _updater(old_style).check()
-    assert info.download_page == "" and not _updater(old_style).can_install_in_place(info)
+    assert _updater(manifest).check().file.name == "app.tar.gz"
+    old_style = {k: v for k, v in MANIFEST.items() if k != "downloads"}
+    import pytest
+    with pytest.raises(Exception):
+        _updater(old_style).check()  # для Linux нет ни файла, ни страницы
+
+    monkeypatch.setattr(mod, "is_frozen", lambda: False)  # из исходников файлы проекта не подменяются
+    monkeypatch.setattr(mod, "platform_name", lambda: "windows")
+    assert _updater(manifest).check().mode == "page"
 
 
 # ---------------------------------------------------------------- Minecraft до 1.6

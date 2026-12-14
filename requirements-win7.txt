@@ -1,12 +1,12 @@
-# Сборка для Windows 7 (tools\build.ps1 -Variant win7): последние версии, которые ещё работают
-# на Python 3.8 и Windows 7 SP1. Qt 5 вместо Qt 6 — код по-прежнему пишет "PySide6", а lumen/qt5compat.py
-# подставляет PySide2.
+# Windows 7 build (tools\build.ps1 -Variant win7): the last versions that still run on Python 3.8 and
+# Windows 7 SP1. Qt 5 instead of Qt 6 - the code still imports "PySide6", lumen/qt5compat.py maps PySide2.
+# ASCII only: pip 21 (bundled with Python 3.8) reads this file in the system code page.
 PySide2==5.15.2.1
 httpx==0.28.1
 requests==2.32.4
 psutil==7.2.2
 Send2Trash==2.2.0
-# minecraft-launcher-lib==8.0 официально требует Python 3.10: ставится отдельно
-# (pip install --no-deps --ignore-requires-python) и правится tools/win7/patch_mll.py
-# tomllib появился в Python 3.11 — для 3.8 тот же модуль отдельным пакетом
+# tomllib is Python 3.11+; tomli is the same module as a package
 tomli==2.2.1
+# minecraft-launcher-lib==8.0 officially needs Python 3.10: install it separately
+# (pip install --no-deps --ignore-requires-python) and patch it with tools/win7/patch_mll.py

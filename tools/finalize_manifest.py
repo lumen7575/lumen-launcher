@@ -17,6 +17,8 @@ from pathlib import Path
 PATTERNS = {
     "windows-setup": "LumenLauncher-{v}-Setup.exe",
     "windows-zip": "LumenLauncher-{v}-windows.zip",
+    "windows7-setup": "LumenLauncher-{v}-Windows7-Setup.exe",
+    "windows7-zip": "LumenLauncher-{v}-windows7.zip",
     "macos-arm64": "LumenLauncher-{v}-macOS-arm64.dmg",
     "macos-x86_64": "LumenLauncher-{v}-macOS-x86_64.dmg",
     "linux-deb": "lumen-launcher_{v}_amd64.deb",
@@ -53,7 +55,8 @@ def finalize(folder: Path, base: str | None = None, notes: str | None = None) ->
     if notes is not None:
         data["notes"] = notes
     # ASCII: русский текст хранится как \\uXXXX — файл одинаково читают все версии лаунчера
-    manifest_path.write_text(json.dumps(data, ensure_ascii=True, indent=2) + "\n", encoding="ascii", newline="\n")
+    with open(manifest_path, "w", encoding="ascii", newline="\n") as fh:  # работает и на Python 3.8 (Windows 7)
+        fh.write(json.dumps(data, ensure_ascii=True, indent=2) + "\n")
     return data
 
 

@@ -104,6 +104,25 @@ def human_count(n: int | float | None) -> str:
     return str(int(n))
 
 
+def shutdown_executor(executor) -> None:
+    """ThreadPoolExecutor.shutdown(wait=False, cancel_futures=True); cancel_futures — с Python 3.9, а сборка для
+    Windows 7 работает на 3.8: там ещё не начатые задачи снимаются с очереди вручную (как это делает 3.9)."""
+    if sys.version_info >= (3, 9):
+        executor.shutdown(wait=False, cancel_futures=True)
+        return
+    import queue
+
+    work_queue = getattr(executor, "_work_queue", None)
+    while work_queue is not None:
+        try:
+            item = work_queue.get_nowait()
+        except queue.Empty:
+            break
+        if item is not None:
+            item.future.cancel()
+    executor.shutdown(wait=False)
+
+
 def parse_iso(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -111,6 +130,8 @@ def parse_iso(value: str | None) -> datetime | None:
         value = value.strip()
         if value.endswith("Z"):
             value = value[:-1] + "+00:00"
+        # доли секунды — ровно 6 цифр: fromisoformat в Python < 3.11 (сборка для Windows 7) иначе не разбирает
+        value = re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], value, count=1)
         dt = datetime.fromisoformat(value)
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)

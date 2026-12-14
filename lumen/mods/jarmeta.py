@@ -10,7 +10,10 @@ import io
 import json
 import logging
 import re
-import tomllib
+try:
+    import tomllib
+except ImportError:  # Python < 3.11 (сборка для Windows 7) — тот же модуль, отдельным пакетом
+    import tomli as tomllib
 import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path

@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib
 import json
 import pkgutil
+import shutil
 import sys
 import tempfile
 import traceback
@@ -73,13 +74,16 @@ def run_self_test(out: str | None) -> int:
         from .services import Services
 
         # лог лаунчера держит файл открытым до выхода — временную папку чистим «по возможности»
-        with tempfile.TemporaryDirectory(prefix="lumen-selftest-", ignore_cleanup_errors=True) as tmp:
+        tmp = tempfile.mkdtemp(prefix="lumen-selftest-")
+        try:
             services = Services(Path(tmp))
             try:
                 versions = services.manifest.load()
                 return f"версий в манифесте: {len(versions)}"
             finally:
                 services.shutdown()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def distribution() -> str:
         from .distribution import app_dir, load

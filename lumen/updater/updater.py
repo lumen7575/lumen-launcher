@@ -132,13 +132,27 @@ def _writable(folder: Path) -> bool:
         return False
 
 
+def legacy_build() -> bool:
+    """Это сборка для Windows 7 (Python 3.8 + Qt 5)."""
+    from .. import qt5compat
+
+    return qt5compat.ACTIVE
+
+
+def windows_major() -> int:
+    """6 — Windows 7/8/8.1, 10 — Windows 10 и 11."""
+    getwindowsversion = getattr(sys, "getwindowsversion", None)
+    return getwindowsversion().major if getwindowsversion else 0
+
+
 def file_keys() -> list[str]:
     """Какие файлы из раздела files подходят этой системе — в порядке предпочтения."""
     name = platform_name()
     if name == "windows":
-        if installed_by_setup(app_dir()):
-            return ["windows-setup", "windows-zip"]
-        return ["windows-zip", "windows-setup"]
+        # сборка для Windows 7 обновляется своей сборкой; на Windows 10/11 — переходит на обычную (AppId тот же)
+        prefix = "windows7" if legacy_build() and windows_major() < 10 else "windows"
+        kinds = ["setup", "zip"] if installed_by_setup(app_dir()) else ["zip", "setup"]
+        return [f"{prefix}-{kind}" for kind in kinds]
     if name == "macos":
         return ["macos-arm64" if machine() in ("arm64", "aarch64") else "macos-x86_64"]
     # Linux: копия из .deb живёт в /opt/lumen-launcher — обновляем тоже пакетом; иначе архив
@@ -172,9 +186,9 @@ def choose(data: dict) -> tuple[str, UpdateFile | None, str]:
         found = _parse_file(files.get(key))
         if found is None:
             continue
-        if key == "windows-setup":
+        if key.endswith("-setup"):
             return "setup", found, page
-        if key == "windows-zip":
+        if key.endswith("-zip"):
             if _writable(folder):
                 return "zip", found, page
             continue

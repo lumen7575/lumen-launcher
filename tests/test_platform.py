@@ -113,6 +113,7 @@ def test_update_check_per_platform(monkeypatch, tmp_path):
                                      "macos-arm64": dict(f, url="https://example.org/arm.dmg"),
                                      "linux-tar": dict(f, url="https://example.org/app.tar.gz")})
     monkeypatch.setattr(mod, "is_frozen", lambda: True)
+    monkeypatch.setattr(mod, "legacy_build", lambda: False)
     monkeypatch.setattr(mod, "app_dir", lambda: tmp_path)
 
     monkeypatch.setattr(mod, "platform_name", lambda: "macos")

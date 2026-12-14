@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
 
 from ..core.http import HttpClient
+from ..core.utils import shutdown_executor
 from .theme import ACCENTS, app_font
 
 log = logging.getLogger(__name__)
@@ -103,7 +104,7 @@ class ImageLoader(QObject):
                 log.exception("Ошибка обработчика изображения")
 
     def shutdown(self) -> None:
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        shutdown_executor(self._pool)
 
 
 _loader: ImageLoader | None = None

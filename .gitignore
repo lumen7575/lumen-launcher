@@ -12,3 +12,6 @@ release/
 assets/lumen.ico
 assets/lumen.icns
 assets/lumen.png
+# Python 3.8 и окружение для сборки под Windows 7
+.py38/
+.venv38/

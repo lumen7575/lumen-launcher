@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import locale
+import os
 import logging
 import subprocess
 import threading
@@ -14,7 +15,20 @@ from ..core.utils import CREATE_NO_WINDOW
 
 log = logging.getLogger(__name__)
 
-_FALLBACK_ENCODING = locale.getencoding() or "cp1251"  # кодировка системы (cp1251, cp1252…), не зависит от UTF-8 Mode
+
+
+def _system_encoding() -> str:
+    """Кодировка системы (cp1251, cp1252…), не зависит от UTF-8 Mode. locale.getencoding — с Python 3.11."""
+    if hasattr(locale, "getencoding"):
+        return locale.getencoding()
+    if os.name == "nt":
+        import ctypes
+
+        return f"cp{ctypes.windll.kernel32.GetACP()}"
+    return locale.getpreferredencoding(False)
+
+
+_FALLBACK_ENCODING = _system_encoding() or "cp1251"
 
 
 def _decode(raw: bytes) -> str:

@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import itertools
 import logging
@@ -34,6 +35,13 @@ from ..i18n import t
 log = logging.getLogger(__name__)
 
 CHUNK_SIZE = 64 * 1024
+
+
+async def _to_thread(fn, *args, **kwargs):
+    """asyncio.to_thread — с Python 3.9; сборка для Windows 7 работает на 3.8."""
+    if hasattr(asyncio, "to_thread"):
+        return await asyncio.to_thread(fn, *args, **kwargs)
+    return await asyncio.get_running_loop().run_in_executor(None, functools.partial(fn, *args, **kwargs))
 
 
 @dataclass
@@ -436,7 +444,7 @@ class DownloadManager:
         if spec.size is not None and st.st_size != spec.size:
             return False
         if spec.sha1 or spec.sha512 or spec.sha256:
-            return await asyncio.to_thread(verify_file, dest, size=spec.size, sha1=spec.sha1, sha512=spec.sha512,
+            return await _to_thread(verify_file, dest, size=spec.size, sha1=spec.sha1, sha512=spec.sha512,
                                            sha256=spec.sha256)
         return True
 
@@ -550,7 +558,7 @@ class DownloadManager:
             if offset > 0 and status == 206:
                 mode = "ab"
                 if hashers:
-                    await asyncio.to_thread(_hash_into, part, hashers)
+                    await _to_thread(_hash_into, part, hashers)
             else:
                 offset = 0
                 mode = "wb"

@@ -1009,4 +1009,5 @@ STRINGS = {
     'Для вашей системы в манифесте обновления нет файла': 'The update manifest has no file for your system',
     'Для этого обновления нечего скачивать': 'There is nothing to download for this update',
     'Это обновление ставится установщиком вручную': 'This update is installed manually with the installer',
+    'сборка для Windows 7': 'Windows 7 build',
 }

@@ -19,7 +19,7 @@ from typing import Any, Callable
 
 from ..i18n import t
 from .errors import LauncherError, OperationCancelled
-from .utils import CREATE_NO_WINDOW
+from .utils import CREATE_NO_WINDOW, shutdown_executor
 
 log = logging.getLogger(__name__)
 
@@ -318,7 +318,7 @@ class TaskManager:
         for op in self.operations:
             if not op.is_finished:
                 self.cancel(op)
-        self._executor.shutdown(wait=False, cancel_futures=True)
+        shutdown_executor(self._executor)
 
     # ---- выполнение ----
     def _schedule(self) -> None:

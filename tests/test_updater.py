@@ -26,6 +26,7 @@ FILES = {"windows-setup": _file("Setup.exe"), "windows-zip": _file("app.zip"), "
 
 @pytest.fixture
 def frozen(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod, "legacy_build", lambda: False)  # тесты идут и на Qt 5 (сборка для Windows 7)
     monkeypatch.setattr(mod, "is_frozen", lambda: True)
     monkeypatch.setattr(mod, "app_dir", lambda: tmp_path)
     monkeypatch.setattr(mod, "platform_name", lambda: "windows")
@@ -55,6 +56,24 @@ def test_choose_windows(frozen, monkeypatch):
     assert mode == "zip" and file.url.endswith("old.zip") and file.size is None
     # http разрешён только для этого компьютера
     assert choose({"files": {"windows-zip": dict(_file("a.zip"), url="http://example.org/a.zip")}})[0] == "page"
+
+
+def test_choose_windows7_build(frozen, monkeypatch):
+    files = dict(FILES, **{"windows7-setup": _file("Setup7.exe"), "windows7-zip": _file("app7.zip")})
+    monkeypatch.setattr(mod, "legacy_build", lambda: True)
+    monkeypatch.setattr(mod, "windows_major", lambda: 6)
+    (frozen / "unins000.exe").write_bytes(b"")
+    mode, file, _ = choose({"files": files})
+    assert mode == "setup" and file.name == "Setup7.exe"  # Windows 7 — своя сборка
+    (frozen / "unins000.exe").unlink()
+    assert choose({"files": files})[1].name == "app7.zip"
+    assert choose({"files": FILES})[0] == "page"  # в релизе нет сборки для Windows 7 — обычная не подойдёт
+    monkeypatch.setattr(mod, "windows_major", lambda: 10)  # систему обновили до Windows 10/11
+    (frozen / "unins000.exe").write_bytes(b"")
+    assert choose({"files": files})[1].name == "Setup.exe"
+    monkeypatch.setattr(mod, "legacy_build", lambda: False)
+    monkeypatch.setattr(mod, "windows_major", lambda: 6)
+    assert choose({"files": files})[1].name == "Setup.exe"  # обычная сборка Windows 7-файлы не берёт
 
 
 def test_choose_macos_linux_and_source(frozen, monkeypatch):
@@ -120,13 +139,14 @@ def test_finalize_manifest(tmp_path):
     finally:
         sys.path.pop(0)
     (tmp_path / "LumenLauncher-2.0.0-Setup.exe").write_bytes(b"setup")
+    (tmp_path / "LumenLauncher-2.0.0-Windows7-Setup.exe").write_bytes(b"setup7")
     (tmp_path / "lumen-launcher_2.0.0_amd64.deb").write_bytes(b"deb!")
     (tmp_path / "LumenLauncher-1.0.0-Setup.exe").write_bytes(b"old")  # чужая версия не попадает
     (tmp_path / "latest.json").write_text(json.dumps(
         {"version": "2.0.0", "url": "https://example.org/dl/v2.0.0/LumenLauncher-2.0.0-windows.zip",
          "sha256": SHA, "notes": ""}), encoding="utf-8-sig")
     data = finalize_manifest.finalize(tmp_path, notes="Что нового")
-    assert set(data["files"]) == {"windows-setup", "linux-deb"}
+    assert set(data["files"]) == {"windows-setup", "windows7-setup", "linux-deb"}
     setup = data["files"]["windows-setup"]
     assert setup == {"url": "https://example.org/dl/v2.0.0/LumenLauncher-2.0.0-Setup.exe",
                      "sha256": hashlib.sha256(b"setup").hexdigest(), "size": 5}

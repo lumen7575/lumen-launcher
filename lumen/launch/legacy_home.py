@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import stat
 import sys
 from pathlib import Path
 from typing import Any
@@ -30,8 +31,18 @@ def _link_name(platform: str) -> Path:
     return Path(".minecraft")
 
 
+def _is_junction(path: Path) -> bool:
+    """Path.is_junction — с Python 3.12; в сборке для Windows 7 (3.8) — по тегу точки повторного анализа."""
+    if hasattr(path, "is_junction"):
+        return path.is_junction()
+    try:
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == stat.IO_REPARSE_TAG_MOUNT_POINT
+    except (OSError, AttributeError):
+        return False
+
+
 def _is_link(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
+    return path.is_symlink() or _is_junction(path)
 
 
 def _same_dir(a: Path, b: Path) -> bool:
@@ -56,7 +67,7 @@ def link_dir(link: Path, target: Path) -> None:
 
 
 def _remove_link(link: Path) -> None:
-    if link.is_junction():
+    if _is_junction(link):
         os.rmdir(link)
     else:
         link.unlink()

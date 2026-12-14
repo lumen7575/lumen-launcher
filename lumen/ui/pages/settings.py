@@ -595,7 +595,10 @@ class SettingsPage(QWidget):
         logo.setPixmap(logo_pixmap(56))
         row.addWidget(logo)
         texts = QVBoxLayout()
-        texts.addWidget(label(f"{APP_NAME} {VERSION}", "h2"))
+        from ... import qt5compat
+
+        title = f"{APP_NAME} {VERSION}" + (" · " + t("сборка для Windows 7") if qt5compat.ACTIVE else "")
+        texts.addWidget(label(title, "h2"))
         texts.addWidget(label(t("Лаунчер Minecraft: Java Edition. Не является официальным продуктом Mojang или "
                                 "Microsoft."), "muted", wrap=True))
         row.addLayout(texts, 1)

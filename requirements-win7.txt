@@ -1,0 +1,12 @@
+# Сборка для Windows 7 (tools\build.ps1 -Variant win7): последние версии, которые ещё работают
+# на Python 3.8 и Windows 7 SP1. Qt 5 вместо Qt 6 — код по-прежнему пишет "PySide6", а lumen/qt5compat.py
+# подставляет PySide2.
+PySide2==5.15.2.1
+httpx==0.28.1
+requests==2.32.4
+psutil==7.2.2
+Send2Trash==2.2.0
+# minecraft-launcher-lib==8.0 официально требует Python 3.10: ставится отдельно
+# (pip install --no-deps --ignore-requires-python) и правится tools/win7/patch_mll.py
+# tomllib появился в Python 3.11 — для 3.8 тот же модуль отдельным пакетом
+tomli==2.2.1

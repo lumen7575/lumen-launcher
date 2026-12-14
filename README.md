@@ -1,6 +1,7 @@
 # Lumen Launcher
 
-Современный лаунчер Minecraft: Java Edition для Windows 10/11, macOS 11+ и Linux на Python 3.12+ и PySide6.
+Современный лаунчер Minecraft: Java Edition для Windows 10/11 (и отдельной сборкой — Windows 7), macOS 11+ и Linux
+на Python 3.12+ и PySide6.
 Тёмная и светлая темы, пять акцентных цветов, плавные анимации, русский и английский интерфейс.
 
 ## Возможности
@@ -46,6 +47,7 @@ Python, Java и что-либо ещё ставить не нужно: Java ну
 |---|---|---|
 | Windows 10/11 | `LumenLauncher-<версия>-Setup.exe` | запустить; прав администратора не нужно (можно выбрать установку для всех) |
 | Windows (без установки) | `LumenLauncher-<версия>-windows.zip` | распаковать в любую папку, запустить `LumenLauncher.exe` |
+| Windows 7 SP1 (64-бит) | `LumenLauncher-<версия>-Windows7-Setup.exe` или `…-windows7.zip` | см. [Windows 7](#windows-7) |
 | macOS 11+ (Apple Silicon) | `LumenLauncher-<версия>-macOS-arm64.dmg` | открыть, перетащить Lumen Launcher в «Программы» |
 | macOS 11+ (Intel) | `LumenLauncher-<версия>-macOS-x86_64.dmg` | то же |
 | Ubuntu 22.04+, Debian 12+, Mint 21+ | `lumen-launcher_<версия>_amd64.deb` | `sudo apt install ./lumen-launcher_<версия>_amd64.deb` |
@@ -63,6 +65,20 @@ Python, Java и что-либо ещё ставить не нужно: Java ну
 **Портативный режим** (например, для флешки): положите рядом с `LumenLauncher.exe` пустой файл
 `portable.txt` — тогда все данные будут храниться в папке `data` рядом с программой.
 
+### Windows 7
+
+Для Windows 7 SP1 (64-бит) есть отдельная сборка — `…-Windows7-Setup.exe` (или `…-windows7.zip`). Обычная
+не запустится: Qt 6 и Python новее 3.8 работают только на Windows 10+. Сборка для Windows 7 — тот же лаунчер со
+всеми возможностями, но на Python 3.8 и Qt 5.15 (последних версиях с поддержкой Windows 7).
+
+* Нужно обновление **KB2533623** (есть в обычных обновлениях Windows 7 SP1) — установщик проверит его и подскажет,
+  если его нет. Среда выполнения C (UCRT, KB2999226) уже лежит в папке программы.
+* Обновляется той же кнопкой «Обновить» — именно сборкой для Windows 7. Если перейти на Windows 10/11, лаунчер
+  при следующем обновлении сам поставит обычную версию поверх (сборки и аккаунты сохранятся).
+* Старые версии Minecraft (Java 8/16/17) работают; для 1.20.5+ нужна Java 21 — лаунчер скачивает её, она обычно
+  запускается и на Windows 7, но официально Mojang поддерживает новые версии только на Windows 10+.
+* Python 3.8 больше не получает исправлений безопасности — по возможности обновите Windows.
+
 ## Распространение
 
 ```powershell
@@ -78,6 +94,21 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1
   в «Пуске» и на рабочем столе; удаление — через «Параметры → Приложения»;
 * `LumenLauncher-<версия>-windows.zip` — переносная версия без установки;
 * `latest.json` — манифест автообновления (впишите адреса, куда выложили файлы).
+
+Сборка для Windows 7 (`-Variant win7`) — из отдельного окружения на Python 3.8.10 с python.org (ставится в папку
+проекта `.py38`, PATH не трогается):
+
+```powershell
+.py38\python.exe -m venv .venv38
+.venv38\Scripts\python -m pip install -r requirements-win7.txt
+.venv38\Scripts\python -m pip install --no-deps --ignore-requires-python minecraft-launcher-lib==8.0
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Variant win7
+```
+
+Код один и тот же: `lumen/qt5compat.py` подставляет PySide2 под именем PySide6, `tools/win7/patch_mll.py` делает
+minecraft-launcher-lib совместимой с Python 3.8. Получаются `LumenLauncher-<версия>-Windows7-Setup.exe`
+(MinVersion 6.1sp1, тот же AppId) и `…-windows7.zip`; UCRT берётся из Windows SDK (на GitHub он есть).
+Тесты для этой сборки: `.venv38\Scripts\python -m pytest tests` (с `QT_QPA_PLATFORM=offscreen`).
 
 ### macOS и Linux
 

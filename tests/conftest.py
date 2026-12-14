@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import lumen  # noqa: E402,F401 — до тестов, которые сами импортируют PySide6 (сборка для Windows 7: Qt 5)
+
 
 class FileServer:
     """Мини-сервер: отдаёт байты по путям, умеет Range, сбои и медленную отдачу."""

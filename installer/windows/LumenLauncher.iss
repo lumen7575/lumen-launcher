@@ -23,6 +23,18 @@
 #ifndef AppName
   #define AppName "Lumen Launcher"
 #endif
+; сборка для Windows 7 (tools\build.ps1 -Variant win7): /DMinVersion=6.1sp1 /DOutputSuffix=-Windows7. AppId тот же —
+; после перехода на Windows 10/11 обычная версия ставится поверх
+#ifndef MinVersion
+  #define MinVersion "10.0"
+#endif
+#ifndef OutputSuffix
+  #define OutputSuffix ""
+#endif
+; функция, по которой установщик для Windows 7 проверяет обновление KB2533623 (переопределяется только в проверке)
+#ifndef CheckProc
+  #define CheckProc "AddDllDirectory"
+#endif
 #define AppExe "LumenLauncher.exe"
 
 [Setup]
@@ -42,9 +54,9 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0
+MinVersion={#MinVersion}
 OutputDir={#OutputDir}
-OutputBaseFilename=LumenLauncher-{#AppVersion}-Setup
+OutputBaseFilename=LumenLauncher-{#AppVersion}{#OutputSuffix}-Setup
 SetupIconFile=..\..\assets\lumen.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -62,6 +74,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 russian.KeepData=Ваши сборки, миры и аккаунты хранятся отдельно (%APPDATA%\LumenLauncher) и останутся на месте.
 english.KeepData=Your modpacks, worlds and accounts are stored separately (%APPDATA%\LumenLauncher) and are kept.
+russian.NeedKB2533623=Для Lumen Launcher на Windows 7 нужно обновление Windows KB2533623 (входит в обычные обновления Windows 7 SP1).%n%nУстановите обновления через «Центр обновления Windows» (или KB2533623 с сайта Microsoft) и запустите установку снова.
+english.NeedKB2533623=Lumen Launcher on Windows 7 needs Windows update KB2533623 (part of the regular Windows 7 SP1 updates).%n%nInstall updates via Windows Update (or KB2533623 from Microsoft) and run Setup again.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -93,3 +107,18 @@ begin
   if CurPageID = wpReady then
     WizardForm.ReadyMemo.Lines.Add(#13#10 + ExpandConstant('{cm:KeepData}'));
 end;
+
+#if MinVersion != "10.0"
+// Сборка для Windows 7: Python 3.8 загружает библиотеки через AddDllDirectory — она есть только с KB2533623
+function GetModuleHandle(lpModuleName: String): THandle;
+  external 'GetModuleHandleW@kernel32.dll stdcall';
+function GetProcAddress(hModule: THandle; lpProcName: AnsiString): THandle;
+  external 'GetProcAddress@kernel32.dll stdcall';
+
+function InitializeSetup(): Boolean;
+begin
+  Result := GetProcAddress(GetModuleHandle('kernel32.dll'), '{#CheckProc}') <> 0;
+  if not Result then
+    SuppressibleMsgBox(CustomMessage('NeedKB2533623'), mbCriticalError, MB_OK, IDOK);
+end;
+#endif
